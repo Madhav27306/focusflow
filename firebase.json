@@ -1,0 +1,33 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "focusflow-app-madhav27306",
+          "appId": "1:447074334802:android:6c26b01c4ff2b28daf078b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "focusflow-app-madhav27306",
+          "appId": "1:447074334802:ios:cb9e875bd5799671af078b",
+          "uploadDebugSymbols": true,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "focusflow-app-madhav27306",
+          "configurations": {
+            "android": "1:447074334802:android:6c26b01c4ff2b28daf078b",
+            "ios": "1:447074334802:ios:cb9e875bd5799671af078b"
+          }
+        }
+      }
+    }
+  }
+}
