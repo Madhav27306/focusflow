@@ -12,6 +12,14 @@ final taskRepositoryProvider = Provider<TaskRepository?>((ref) {
   return TaskRepository(firestore: FirebaseFirestore.instance, uid: uid);
 });
 
+final tasksProvider = StreamProvider<List<Task>>((ref) {
+  final repository = ref.watch(taskRepositoryProvider);
+  if (repository == null) {
+    return const Stream.empty();
+  }
+  return repository.watchTasks();
+});
+
 class TaskRepository {
   TaskRepository({required FirebaseFirestore firestore, required String uid})
     : _tasks = firestore.collection('users').doc(uid).collection('tasks');
@@ -19,15 +27,51 @@ class TaskRepository {
   final CollectionReference<Map<String, dynamic>> _tasks;
 
   Stream<List<Task>> watchTasks() {
-    return _tasks.snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-        return Task(
-          id: doc.id,
-          title: data['title'] as String? ?? '',
-          done: data['done'] as bool? ?? false,
+    return _tasks
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs.map((doc) {
+            final data = doc.data();
+            return Task(
+              id: doc.id,
+              title: data['title'] as String? ?? '',
+              createdAt: _createdAt(data['createdAt']),
+              done: data['done'] as bool? ?? false,
+              focusMinutes: data['focusMinutes'] as int? ?? 25,
+            );
+          }).toList(),
         );
-      }).toList();
+  }
+
+  Future<void> addTask({
+    required String title,
+    required int focusMinutes,
+  }) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(title, 'title', 'Task title is required');
+    }
+    return _tasks.add({
+      'title': trimmed,
+      'createdAt': Timestamp.fromDate(DateTime.now().toUtc()),
+      'done': false,
+      'focusMinutes': focusMinutes < 1 ? 1 : focusMinutes,
     });
   }
+
+  Future<void> setDone(String id, {required bool done}) {
+    return _tasks.doc(id).update({'done': done});
+  }
+
+  Future<void> deleteTask(String id) {
+    return _tasks.doc(id).delete();
+  }
+}
+
+DateTime _createdAt(Object? value) {
+  if (value is Timestamp) {
+    return value.toDate();
+  }
+  return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 }
