@@ -1,9 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/data/auth_repository.dart';
+import '../../focus/data/focus_session_repository.dart';
+import '../../focus/domain/streak.dart';
+import '../../focus/domain/timer_engine.dart';
+import '../../focus/presentation/focus_request.dart';
 import '../data/task_repository.dart';
 import '../domain/task.dart';
 
@@ -18,6 +23,7 @@ class _TodayPageState extends ConsumerState<TodayPage> {
   final _titleController = TextEditingController();
   var _focusMinutes = 25;
   var _adding = false;
+  String? _selectedTaskId;
 
   @override
   void dispose() {
@@ -68,6 +74,19 @@ class _TodayPageState extends ConsumerState<TodayPage> {
     }
   }
 
+  void _openFocus(Task task) {
+    ref.read(focusRequestProvider.notifier).open(
+      FocusRequest(
+        taskId: task.id,
+        taskTitle: task.title,
+        minutes: TimerEngine.choices.contains(task.focusMinutes)
+            ? task.focusMinutes
+            : 25,
+      ),
+    );
+    context.go('/focus');
+  }
+
   void _showMessage(String message) {
     if (!mounted) {
       return;
@@ -81,6 +100,7 @@ class _TodayPageState extends ConsumerState<TodayPage> {
     final scheme = theme.colorScheme;
     final user = ref.watch(authStateProvider).value;
     final tasks = ref.watch(tasksProvider);
+    final streak = ref.watch(streakProvider).value ?? Streak.empty;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Today')),
@@ -96,7 +116,7 @@ class _TodayPageState extends ConsumerState<TodayPage> {
                   style: theme.textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 12),
-                const _StreakPlaceholder(),
+                _StreakCard(streak: streak),
                 const SizedBox(height: 20),
                 TextField(
                   controller: _titleController,
@@ -170,77 +190,93 @@ class _TodayPageState extends ConsumerState<TodayPage> {
                     ),
                   );
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final task = items[index];
-                    return Dismissible(
-                      key: ValueKey(task.id),
-                      direction: DismissDirection.endToStart,
-                      background: Container(
-                        alignment: Alignment.centerRight,
-                        color: scheme.errorContainer,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Icon(
-                          Icons.delete_outline,
-                          color: scheme.onErrorContainer,
-                        ),
-                      ),
-                      onDismissed: (_) => unawaited(_delete(task.id)),
-                      child: CheckboxListTile.adaptive(
-                        value: task.done,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        secondary: Text(
-                          '${task.focusMinutes}m',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        title: Text(
-                          task.title,
-                          style: task.done
-                              ? theme.textTheme.bodyLarge?.copyWith(
-                                  decoration: TextDecoration.lineThrough,
-                                  color: scheme.onSurfaceVariant,
-                                )
-                              : null,
-                        ),
-                        onChanged: (value) {
-                          if (value == null) {
-                            return;
-                          }
-                          unawaited(_setDone(task, value));
+                Task? selected;
+                for (final task in items) {
+                  if (task.id == _selectedTaskId) {
+                    selected = task;
+                    break;
+                  }
+                }
+                final chosen = selected;
+                return Column(
+                  children: [
+                    Expanded(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final task = items[index];
+                          final isSelected = task.id == selected?.id;
+                          return Dismissible(
+                            key: ValueKey(task.id),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              color: scheme.errorContainer,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              child: Icon(
+                                Icons.delete_outline,
+                                color: scheme.onErrorContainer,
+                              ),
+                            ),
+                            onDismissed: (_) {
+                              if (_selectedTaskId == task.id) {
+                                setState(() => _selectedTaskId = null);
+                              }
+                              unawaited(_delete(task.id));
+                            },
+                            child: ListTile(
+                              selected: isSelected,
+                              onTap: () {
+                                setState(() => _selectedTaskId = task.id);
+                              },
+                              leading: Checkbox.adaptive(
+                                value: task.done,
+                                onChanged: (value) {
+                                  if (value == null) {
+                                    return;
+                                  }
+                                  unawaited(_setDone(task, value));
+                                },
+                              ),
+                              title: Text(
+                                task.title,
+                                style: task.done
+                                    ? theme.textTheme.bodyLarge?.copyWith(
+                                        decoration: TextDecoration.lineThrough,
+                                        color: scheme.onSurfaceVariant,
+                                      )
+                                    : null,
+                              ),
+                              subtitle: Text('${task.focusMinutes}m estimate'),
+                              trailing: IconButton(
+                                tooltip: 'Focus on ${task.title}',
+                                onPressed: () => _openFocus(task),
+                                icon: const Icon(Icons.timer_outlined),
+                              ),
+                            ),
+                          );
                         },
                       ),
-                    );
-                  },
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                        child: FilledButton.icon(
+                          onPressed: chosen == null
+                              ? null
+                              : () => _openFocus(chosen),
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Start Focus'),
+                        ),
+                      ),
+                    ),
+                  ],
                 );
               },
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton.icon(
-                    onPressed: null,
-                    icon: Icon(Icons.play_arrow),
-                    label: Text('Start Focus'),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Focus sessions are next.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
             ),
           ),
         ],
@@ -249,13 +285,18 @@ class _TodayPageState extends ConsumerState<TodayPage> {
   }
 }
 
-class _StreakPlaceholder extends StatelessWidget {
-  const _StreakPlaceholder();
+class _StreakCard extends StatelessWidget {
+  const _StreakCard({required this.streak});
+
+  final Streak streak;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final days = streak.currentStreak == 1
+        ? '1 day'
+        : '${streak.currentStreak} days';
 
     return Card(
       color: scheme.surfaceContainerHighest,
@@ -271,7 +312,7 @@ class _StreakPlaceholder extends StatelessWidget {
                 children: [
                   Text('Streak', style: theme.textTheme.titleMedium),
                   Text(
-                    'Placeholder',
+                    days,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -279,7 +320,10 @@ class _StreakPlaceholder extends StatelessWidget {
                 ],
               ),
             ),
-            Text('—', style: theme.textTheme.headlineSmall),
+            Text(
+              '${streak.currentStreak}',
+              style: theme.textTheme.headlineSmall,
+            ),
           ],
         ),
       ),
