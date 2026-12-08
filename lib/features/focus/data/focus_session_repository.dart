@@ -24,6 +24,14 @@ final streakProvider = StreamProvider<Streak>((ref) {
   return repository.watchStreak();
 });
 
+final sessionsProvider = StreamProvider<List<FocusSession>>((ref) {
+  final repository = ref.watch(focusSessionRepositoryProvider);
+  if (repository == null) {
+    return Stream.value(const []);
+  }
+  return repository.watchSessions();
+});
+
 class FocusSessionRepository {
   FocusSessionRepository({
     required FirebaseFirestore firestore,

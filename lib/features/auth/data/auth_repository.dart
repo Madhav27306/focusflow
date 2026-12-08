@@ -79,6 +79,15 @@ class AuthRepository {
     }
   }
 
+  Future<void> updateDisplayName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    _pendingDisplayName = trimmed;
+    await _auth.currentUser?.updateDisplayName(trimmed);
+  }
+
   Future<void> signOut() {
     _pendingDisplayName = null;
     return _auth.signOut();

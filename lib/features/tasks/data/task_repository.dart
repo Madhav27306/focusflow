@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/task.dart';
 
-final taskRepositoryProvider = Provider<TaskRepository?>((ref) {
+final taskRepositoryProvider = Provider<TaskStore?>((ref) {
   final uid = ref.watch(authStateProvider).value?.uid;
   if (uid == null) {
     return null;
@@ -20,12 +20,23 @@ final tasksProvider = StreamProvider<List<Task>>((ref) {
   return repository.watchTasks();
 });
 
-class TaskRepository {
+abstract interface class TaskStore {
+  Stream<List<Task>> watchTasks();
+
+  Future<void> addTask({required String title, required int focusMinutes});
+
+  Future<void> setDone(String id, {required bool done});
+
+  Future<void> deleteTask(String id);
+}
+
+class TaskRepository implements TaskStore {
   TaskRepository({required FirebaseFirestore firestore, required String uid})
     : _tasks = firestore.collection('users').doc(uid).collection('tasks');
 
   final CollectionReference<Map<String, dynamic>> _tasks;
 
+  @override
   Stream<List<Task>> watchTasks() {
     return _tasks
         .orderBy('createdAt', descending: true)
@@ -44,6 +55,7 @@ class TaskRepository {
         );
   }
 
+  @override
   Future<void> addTask({
     required String title,
     required int focusMinutes,
@@ -60,10 +72,12 @@ class TaskRepository {
     });
   }
 
+  @override
   Future<void> setDone(String id, {required bool done}) {
     return _tasks.doc(id).update({'done': done});
   }
 
+  @override
   Future<void> deleteTask(String id) {
     return _tasks.doc(id).delete();
   }

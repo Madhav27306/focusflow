@@ -9,6 +9,7 @@ import '../../focus/data/focus_session_repository.dart';
 import '../../focus/domain/streak.dart';
 import '../../focus/domain/timer_engine.dart';
 import '../../focus/presentation/focus_request.dart';
+import '../../settings/data/settings_repository.dart';
 import '../data/task_repository.dart';
 import '../domain/task.dart';
 
@@ -22,8 +23,16 @@ class TodayPage extends ConsumerStatefulWidget {
 class _TodayPageState extends ConsumerState<TodayPage> {
   final _titleController = TextEditingController();
   var _focusMinutes = 25;
+  var _minutesChosen = false;
   var _adding = false;
   String? _selectedTaskId;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusMinutes = ref.read(defaultFocusMinutesProvider);
+    unawaited(ref.read(defaultFocusMinutesProvider.notifier).hydrate());
+  }
 
   @override
   void dispose() {
@@ -81,7 +90,7 @@ class _TodayPageState extends ConsumerState<TodayPage> {
         taskTitle: task.title,
         minutes: TimerEngine.choices.contains(task.focusMinutes)
             ? task.focusMinutes
-            : 25,
+            : ref.read(defaultFocusMinutesProvider),
       ),
     );
     context.go('/focus');
@@ -101,6 +110,16 @@ class _TodayPageState extends ConsumerState<TodayPage> {
     final user = ref.watch(authStateProvider).value;
     final tasks = ref.watch(tasksProvider);
     final streak = ref.watch(streakProvider).value ?? Streak.empty;
+    final savedName = ref.watch(displayNameProvider).value?.trim();
+    final greeting = (savedName != null && savedName.isNotEmpty)
+        ? savedName
+        : (user?.displayLabel ?? 'there');
+
+    ref.listen<int>(defaultFocusMinutesProvider, (previous, next) {
+      if (!_minutesChosen && next != _focusMinutes) {
+        setState(() => _focusMinutes = next);
+      }
+    });
 
     return Scaffold(
       appBar: AppBar(title: const Text('Today')),
@@ -112,7 +131,7 @@ class _TodayPageState extends ConsumerState<TodayPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Hello, ${user?.displayLabel ?? 'there'}',
+                  'Hello, $greeting',
                   style: theme.textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 12),
@@ -150,7 +169,10 @@ class _TodayPageState extends ConsumerState<TodayPage> {
                   ],
                   selected: {_focusMinutes},
                   onSelectionChanged: (selection) {
-                    setState(() => _focusMinutes = selection.first);
+                    setState(() {
+                      _minutesChosen = true;
+                      _focusMinutes = selection.first;
+                    });
                   },
                 ),
                 const SizedBox(height: 4),
